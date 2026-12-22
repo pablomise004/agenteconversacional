@@ -44,7 +44,7 @@ Repositorio: https://github.com/pablomise004/agenteconversacional
 ```bash
 python -m venv .venv && .venv\Scripts\activate && pip install -r requirements-dev.txt
 python -m app                         # http://localhost:8000  (--port --host --data --no-browser --accounts)
-python -m pytest                      # 184 pruebas (deben pasar siempre)
+python -m pytest                      # 189 pruebas (deben pasar siempre)
 pip install playwright && python -m pytest tests/e2e -m e2e   # 44 pruebas en navegador real
 python tools/benchmark_massive.py     # acierto con MASSIVE (referencia: 59 % k=10, 65,6 % k=20)
 python tools/probar_nlu.py "frase"    # prueba rápida del NLU (--agente hotel para el ejemplo grande)
@@ -79,6 +79,9 @@ En Windows el usuario arranca con doble clic en `iniciar.bat` (crea `.venv`, ins
   navegador; si luego crea la cuenta con esa llave, la cuenta se queda con el espacio. En la consola:
   `js/account.js` (la portada, crear la cuenta, entrar sin cuenta, contraseña), `pages/share.js` (Compartir,
   con su entrada en el menú) y `pages/shared.js` (abrir un enlace compartido).
+- `app/watch.py`: registro de actividad del servidor con cuentas (lo enciende `__main__.py`): líneas
+  `[actividad]` en los registros del contenedor y `data/actividad.jsonl`. Quién entrena, con qué programa y
+  cuánto dura; con 0,8 núcleos o más un minuto seguido, qué funciones están corriendo. Sin IP ni datos.
 - Web pública (0.11.0, tras una auditoría): con cuentas, `index.html` trae una **portada** estática
   (`#landing`, bloque `<!-- portada -->` que `page()` quita sin cuentas) con h1, texto, enlaces y el
   formulario, al que `account.js:signInPage()` da vida; quien ya tiene llave no la ve (`data-boot`).

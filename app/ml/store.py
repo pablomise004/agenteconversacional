@@ -100,6 +100,13 @@ class MLStore:
         self._lock = threading.RLock()
         self._tables: OrderedDict[tuple, Table] = OrderedDict()
 
+    def owner(self) -> str:
+        """De quién es el espacio, para el registro de actividad: su usuario o «invitado <espacio>»."""
+        try:
+            return _read_json(self.root.parent / "account.json")["user"]
+        except (OSError, ValueError, KeyError):
+            return f"invitado {self.root.parent.name}"
+
     # ------------------------------------------------------------ proyectos
     def _dir(self, pid: str) -> Path:
         if not _ID.match(pid or ""):

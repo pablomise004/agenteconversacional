@@ -40,6 +40,7 @@ from .nlu.text import normalize_text
 from .spaces import AccountError, Accounts, ModelPool, Shares, Space, SpaceLimit, Spaces
 from .storage import NotFound, Storage
 from .validation import validate
+from .watch import Watch
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
@@ -433,6 +434,8 @@ def create_app(data_dir: Path | None = None, accounts: bool | None = None) -> Fa
         que no son de incrustar, sin iframes ajenos (las páginas llevan su propia CSP, ver page())."""
         response = await call_next(request)
         path, headers = request.url.path, response.headers
+        if path.startswith("/api/"):
+            watch.hit(request.method, getattr(request.scope.get("route"), "path", "/api/ (otra)"))
         if request.method in ("GET", "HEAD") and "cache-control" not in headers:
             headers["Cache-Control"] = IMAGE_CACHE if SHARED_FILES.fullmatch(path) and path != "/widget.js" else "no-cache"
         headers["X-Content-Type-Options"] = "nosniff"
@@ -447,6 +450,7 @@ def create_app(data_dir: Path | None = None, accounts: bool | None = None) -> Fa
             headers["X-Frame-Options"] = "DENY"
         return response
     app.state.accounts = accounts
+    app.state.watch = watch = Watch(data_dir)  # solo apunta si se enciende (__main__.py, con cuentas)
     app.state.spaces = spaces if accounts else None  # para las pruebas
 
     # Solo declaran la seguridad en el esquema OpenAPI; la comprobación real está en admin(), space() y check_key()
@@ -1183,7 +1187,7 @@ def create_app(data_dir: Path | None = None, accounts: bool | None = None) -> Fa
 
     # la clave de API de un proyecto solo se la salta quien tiene el token de administración (como en los agentes)
     app.state.ml_jobs = ml_api.register(app, admin=ADMIN, space_dep=SPACE, resolve=resolve_project,
-                                        is_admin=lambda request: bool(admin_token) and is_admin(request))
+                                        is_admin=lambda request: bool(admin_token) and is_admin(request), watch=watch)
 
     # ------------------------------------------------------- web estática
     def origin(request: Request) -> str:

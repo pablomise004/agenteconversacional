@@ -25,6 +25,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
+from ..watch import Watch
 from . import algorithms as alg
 from . import examples as ex
 from .cnn import AUTO_IMAGES, ImageBundle, image_catalog, run_images
@@ -89,7 +90,8 @@ class ImagesRequest(BaseModel):
 class JobRunner:
     """Entrenamientos en segundo plano: como mucho `workers` a la vez en todo el servidor."""
 
-    def __init__(self, workers: int = 2):
+    def __init__(self, workers: int = 2, watch: Watch | None = None):
+        self.watch = watch
         self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="ml")
         self.live: dict[str, dict] = {}
         self.lock = threading.Lock()
@@ -101,7 +103,19 @@ class JobRunner:
                     return jid
         return None
 
-    def start(self, store: MLStore, pid: str, config: dict) -> dict:
+    def _note(self, what: str, store: MLStore, job: dict, **data) -> None:
+        """En el registro de actividad del servidor (watch.py): de quién es y qué es, sin sus datos."""
+        if self.watch is None:
+            return
+        who = store.owner()
+        if what == "entrenamiento: empieza":
+            self.watch.jobs[job["id"]] = f"{job['id']} de {who}"
+        elif what == "entrenamiento: fin":
+            self.watch.jobs.pop(job["id"], None)
+        self.watch.note(what, id=job["id"], de=who, proyecto=job["projectId"], tarea=job["task"] or "",
+                        algoritmo=job["config"].get("algorithm") or "automático", **data)
+
+    def start(self, store: MLStore, pid: str, config: dict, client: str = "") -> dict:
         project = store.get(pid)
         if self.running_in(store, pid):
             raise HTTPException(409, "Ya hay un entrenamiento en marcha en este proyecto: espera a que termine o cancélalo.")
@@ -117,6 +131,7 @@ class JobRunner:
         progress = Progress()
         with self.lock:
             self.live[jid] = {"store": store, "pid": pid, "progress": progress, "status": "queued"}
+        self._note("entrenamiento: pedido", store, job, programa=client[:120])
         self.pool.submit(self._run, store, pid, jid, config, progress)
         return job
 
@@ -127,6 +142,7 @@ class JobRunner:
                 self.live[jid]["status"] = "running"
         job.update(status="running", startedAt=time.time())
         store.save_job(pid, job)
+        self._note("entrenamiento: empieza", store, job, ajustes=config.get("params") or {})
         try:
             project = store.get(pid)
             if project["kind"] == "table":
@@ -170,6 +186,8 @@ class JobRunner:
             finally:
                 with self.lock:
                     self.live.pop(jid, None)
+                self._note("entrenamiento: fin", store, job, estado=job["status"], filas=job.get("rows") or 0,
+                           minutos=round((job["finishedAt"] - job["startedAt"]) / 60, 1))
 
     def view(self, store: MLStore, pid: str, jid: str) -> dict:
         job = store.get_job(pid, jid)
@@ -309,10 +327,10 @@ def decode_images(items: list[str]) -> np.ndarray:
 
 
 def register(app: FastAPI, *, admin: list, space_dep, resolve: Callable[[str, Request], tuple[Any, str]],
-             is_admin: Callable[[Request], bool]) -> JobRunner:
+             is_admin: Callable[[Request], bool], watch: Watch | None = None) -> JobRunner:
     """Añade las rutas /api/ml/… a la aplicación. `space_dep` da el espacio de quien llama (con su
     MLStore en `.ml`); `resolve` convierte la dirección pública de un proyecto en (espacio, id)."""
-    runner = JobRunner()
+    runner = JobRunner(watch=watch)
     bundles: OrderedDict[tuple, Any] = OrderedDict()
     bundles_lock = threading.Lock()
 
@@ -539,7 +557,7 @@ def register(app: FastAPI, *, admin: list, space_dep, resolve: Callable[[str, Re
     # -------------------------------------------------------- entrenamientos
     @app.post("/api/ml/projects/{pid}/jobs", tags=["ml · entrenamiento"], dependencies=admin, status_code=202,
               summary="Entrenar")
-    def start_job(pid: str, cfg: JobConfig, sp=space_dep):
+    def start_job(pid: str, cfg: JobConfig, request: Request, sp=space_dep):
         """Lanza un entrenamiento en segundo plano y devuelve su id. Consulta cómo va con GET …/jobs/{id}."""
         store = store_of(sp)
         p = wrap(lambda: store.get(pid))
@@ -547,7 +565,7 @@ def register(app: FastAPI, *, admin: list, space_dep, resolve: Callable[[str, Re
             raise HTTPException(400, "Sube antes los datos del proyecto")
         if p["kind"] == "images" and not (p.get("data") or {}).get("count"):
             raise HTTPException(400, "Añade antes imágenes de al menos dos clases")
-        return runner.start(store, pid, cfg.model_dump())
+        return runner.start(store, pid, cfg.model_dump(), request.headers.get("user-agent", ""))
 
     @app.get("/api/ml/projects/{pid}/jobs", tags=["ml · entrenamiento"], dependencies=admin, summary="Listar entrenamientos")
     def list_jobs(pid: str, sp=space_dep):

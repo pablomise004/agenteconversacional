@@ -416,6 +416,10 @@ O en cualquier máquina con Python: `python -m app --host 0.0.0.0 --port 8000 --
 | `AGENTE_VIGIA_CLAVE` | Opcional: clave de Vigía para vigilar la web pública (vitales y errores de cada página). Con ella, la consola, `/docs` y `/chat` llevan su script (la copia de `web/js/vigia.js`, que pone al día `tools/actualizar_vigia.py`); sin ella, nada. `AGENTE_VIGIA_SRC` lo carga de otra dirección y `AGENTE_VIGIA_INGESTA` cambia adónde manda los datos |
 | `HOST` / `PORT` | Dirección y puerto |
 
+Con cuentas, el servidor apunta en sus registros (líneas `[actividad]`) y en `/data/actividad.jsonl`
+quién lanza cada entrenamiento, con qué programa y cuánto dura; y, si gasta mucho procesador durante un
+rato, qué está haciendo. No guarda direcciones IP ni datos de los proyectos.
+
 Cada agente puede tener además una **clave de API** (*Ajustes → Seguridad*) que exige la cabecera
 `X-Api-Key` para hablar con el bot.
 

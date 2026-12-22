@@ -71,6 +71,8 @@ def main() -> None:
     print(f"\n  Lince {__version__} en marcha: {url}{mode}\n  Referencia de la API: {url}/docs\n  (Ctrl+C para parar)\n")
     if not args.no_browser:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    if app.state.accounts:
+        app.state.watch.start()  # quién entrena y en qué se va el procesador (ver watch.py)
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 
 
